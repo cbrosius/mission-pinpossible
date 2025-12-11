@@ -1,0 +1,28 @@
+<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Lock with crosshair">
+  <defs>
+    <linearGradient id="g1" x1="0" x2="1">
+      <stop offset="0" stop-color="#0ea5a4" />
+      <stop offset="1" stop-color="#0369a1" />
+    </linearGradient>
+  </defs>
+
+  <!-- lock body -->
+  <rect x="138" y="210" width="236" height="180" rx="18" fill="url(#g1)" />
+  <!-- shackle -->
+  <path d="M196 210v-36c0-54 120-54 120 0v36" fill="none" stroke="#023047" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" transform="translate(0,-28)" />
+  <!-- 4 PIN dots -->
+  <g transform="translate(176,280)">
+    <circle cx="0" cy="0" r="14" fill="#fff" />
+    <circle cx="64" cy="0" r="14" fill="#fff" />
+    <circle cx="0" cy="48" r="14" fill="#fff" />
+    <circle cx="64" cy="48" r="14" fill="#fff" />
+  </g>
+  <!-- crosshair overlay -->
+  <g stroke="#012" stroke-width="8" stroke-linecap="round" opacity="0.95">
+    <circle cx="256" cy="320" r="92" fill="none" />
+    <path d="M256 228v-36" />
+    <path d="M256 412v36" />
+    <path d="M164 320h-36" />
+    <path d="M388 320h36" />
+  </g>
+</svg>
