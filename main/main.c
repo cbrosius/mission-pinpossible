@@ -14,6 +14,18 @@
 #include "pin_brute_force.h"
 #include "sml_parser.h"
 #include "web_server.h"
+#include "captive_portal.h"
+
+/**
+ * @brief Check if WiFi credentials are configured
+ * @return true if credentials are configured, false otherwise
+ */
+static bool wifi_credentials_configured(void)
+{
+    config_t config;
+    config_load(&config);
+    return strlen(config.wifi_ssid) > 0 && strcmp(config.wifi_ssid, "pinpossible") != 0;
+}
 
 static const char *TAG = "MAIN";
 
@@ -135,6 +147,11 @@ void app_main(void) {
 
   // Initialize and Start WiFi (Mode STA)
   wifi_init_and_start();
+
+  // Start captive portal for WiFi configuration only if no credentials are stored
+  if (!wifi_credentials_configured()) {
+    captive_portal_start();
+  }
 
   // Create tasks
   ESP_LOGI(TAG, "Creating FreeRTOS tasks...");
