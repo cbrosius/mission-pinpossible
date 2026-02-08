@@ -1,4 +1,5 @@
 #include "captive_portal.h"
+#include "dns_server.h"
 #include "esp_log.h"
 #include "esp_http_server.h"
 #include "config.h"
@@ -192,36 +193,45 @@ static esp_err_t captive_post_wifi_config_handler(httpd_req_t *req)
 static esp_err_t captive_post_wifi_scan_handler(httpd_req_t *req)
 {
     ESP_LOGI(TAG, "HTTP REQUEST: WiFi scan POST for URI: %s", req->uri);
-    // No authentication required for captive portal
+    
+    wifi_scan_config_t scan_config = {
+        .ssid = NULL,
+        .bssid = NULL,
+        .channel = 0,
+        .show_hidden = false
+    };
+
+    ESP_LOGI(TAG, "Starting WiFi scan...");
+    ESP_ERROR_CHECK(esp_wifi_scan_start(&scan_config, true));
+
+    uint16_t number = 20; // Max networks to return
+    wifi_ap_record_t ap_records[20];
+    uint16_t ap_count = 0;
+
+    ESP_ERROR_CHECK(esp_wifi_scan_get_ap_records(&number, ap_records));
+    ESP_ERROR_CHECK(esp_wifi_scan_get_ap_num(&ap_count));
+
+    ESP_LOGI(TAG, "Found %d networks", ap_count);
+
     httpd_resp_set_type(req, "application/json");
     cJSON *root = cJSON_CreateObject();
-    if (!root) {
-        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
-        return ESP_FAIL;
-    }
-
     cJSON *networks_array = cJSON_CreateArray();
-    if (!networks_array) {
-        cJSON_Delete(root);
-        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
-        return ESP_FAIL;
+
+    for (int i = 0; i < ap_count; i++) {
+        cJSON *network = cJSON_CreateObject();
+        cJSON_AddStringToObject(network, "ssid", (char *)ap_records[i].ssid);
+        cJSON_AddNumberToObject(network, "rssi", ap_records[i].rssi);
+        cJSON_AddNumberToObject(network, "channel", ap_records[i].primary);
+        cJSON_AddNumberToObject(network, "auth", ap_records[i].authmode);
+        cJSON_AddItemToArray(networks_array, network);
     }
 
-    ESP_LOGI(TAG, "Captive WiFi scan started");
-
-    // TODO: Implement WiFi scanning logic
-    // For now, return an empty array
     cJSON_AddItemToObject(root, "networks", networks_array);
-    cJSON_AddNumberToObject(root, "count", 0);
+    cJSON_AddNumberToObject(root, "count", ap_count);
 
     char *json_string = cJSON_Print(root);
-    if (!json_string) {
-        cJSON_Delete(root);
-        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
-        return ESP_FAIL;
-    }
-
     httpd_resp_send(req, json_string, strlen(json_string));
+    
     free(json_string);
     cJSON_Delete(root);
     return ESP_OK;
@@ -469,6 +479,9 @@ bool captive_portal_start(void)
     };
     httpd_register_uri_handler(captive_server, &status_uri);
 
+    // Start DNS server
+    dns_server_start();
+
     ESP_LOGI(TAG, "Captive portal server started successfully");
     return true;
 }
@@ -477,6 +490,7 @@ void captive_portal_stop(void)
 {
     if (captive_server) {
         ESP_LOGI(TAG, "Stopping captive portal server");
+        dns_server_stop();
         httpd_stop(captive_server);
         captive_server = NULL;
         ESP_LOGI(TAG, "Captive portal server stopped");

@@ -68,14 +68,25 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base,
 
 // Initialize WiFi
 static void wifi_init_and_start(void) {
-  ESP_LOGI(TAG, "Initializing WiFi...");
+  ESP_LOGI(TAG, "Initializing WiFi (AP+STA)...");
 
   // Suppress WiFi driver logs
   esp_log_level_set("wifi", ESP_LOG_WARN);
 
   ESP_ERROR_CHECK(esp_netif_init());
   ESP_ERROR_CHECK(esp_event_loop_create_default());
+  
   esp_netif_create_default_wifi_sta();
+  esp_netif_t *ap_netif = esp_netif_create_default_wifi_ap();
+
+  // Set AP IP to 192.168.4.1 for DNS redirection
+  esp_netif_ip_info_t ip_info;
+  IP4_ADDR(&ip_info.ip, 192, 168, 4, 1);
+  IP4_ADDR(&ip_info.gw, 192, 168, 4, 1);
+  IP4_ADDR(&ip_info.netmask, 255, 255, 255, 0);
+  esp_netif_dhcps_stop(ap_netif);
+  esp_netif_set_ip_info(ap_netif, &ip_info);
+  esp_netif_dhcps_start(ap_netif);
 
   wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
   ESP_ERROR_CHECK(esp_wifi_init(&cfg));
@@ -93,6 +104,17 @@ static void wifi_init_and_start(void) {
           },
   };
 
+  wifi_config_t ap_config = {
+      .ap = {
+          .ssid = "pinpossible",
+          .ssid_len = strlen("pinpossible"),
+          .channel = 1,
+          .password = "",
+          .max_connection = 4,
+          .authmode = WIFI_AUTH_OPEN,
+      },
+  };
+
   // Copy SSID and password
   strncpy((char *)wifi_config.sta.ssid, g_config.wifi_ssid,
           sizeof(wifi_config.sta.ssid) - 1);
@@ -100,12 +122,13 @@ static void wifi_init_and_start(void) {
           sizeof(wifi_config.sta.password) - 1);
 
   ESP_LOGI(TAG, "WiFi Configuration:");
-  ESP_LOGI(TAG, "  SSID: %s", wifi_config.sta.ssid);
-  ESP_LOGI(TAG, "  Password: %s",
-           strlen((char *)wifi_config.sta.password) > 0 ? "***" : "(empty)");
+  ESP_LOGI(TAG, "  STA SSID: %s", wifi_config.sta.ssid);
+  ESP_LOGI(TAG, "  AP SSID:  %s", ap_config.ap.ssid);
 
-  ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+  // Set to AP+STA mode so we can scan while being an AP
+  ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
   ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
+  ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap_config));
   ESP_ERROR_CHECK(esp_wifi_start());
 }
 

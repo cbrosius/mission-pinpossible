@@ -7,6 +7,7 @@ idf_component_register(
         "sml_parser.c"
         "web_server.c"
         "captive_portal.c"
+        "dns_server.c"
     INCLUDE_DIRS "."
     EMBED_FILES "../web/index.html" "../web/icon.svg" "../web/captive_setup.html"
 )
