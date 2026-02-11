@@ -2,6 +2,7 @@
 #define CONFIG_H
 
 #include "esp_err.h"
+#include "freertos/semphr.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -34,5 +35,11 @@ esp_err_t config_load(config_t *config);
 esp_err_t config_save(const config_t *config);
 esp_err_t config_reset(void);
 void config_get_default(config_t *config);
+
+// Thread-safe config access functions
+void config_lock(void);
+void config_unlock(void);
+esp_err_t config_load_locked(config_t *config);  // Must hold lock before calling
+esp_err_t config_save_locked(const config_t *config);  // Must hold lock before calling
 
 #endif // CONFIG_H

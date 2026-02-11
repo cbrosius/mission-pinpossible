@@ -2,6 +2,7 @@
 #include "esp_log.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "freertos/semphr.h"
 #include <string.h>
 
 // Try to include wifi_credentials.h, otherwise use defaults
@@ -14,6 +15,19 @@
 
 static const char *TAG = "CONFIG";
 static const char *NVS_NAMESPACE = "pin_config";
+static SemaphoreHandle_t config_mutex = NULL;
+
+void config_lock(void) {
+    if (config_mutex != NULL) {
+        xSemaphoreTake(config_mutex, portMAX_DELAY);
+    }
+}
+
+void config_unlock(void) {
+    if (config_mutex != NULL) {
+        xSemaphoreGive(config_mutex);
+    }
+}
 
 void config_get_default(config_t *config) {
   config->start_pin = 0;
@@ -27,11 +41,21 @@ void config_get_default(config_t *config) {
   config->gpio_tx_pin = 21;
   config->gpio_rx_pin = 20;
   config->meter_type = METER_TYPE_UNIDIRECTIONAL;
-  strcpy(config->wifi_ssid, WIFI_SSID_DEFAULT);
-  strcpy(config->wifi_password, WIFI_PASSWORD_DEFAULT);
+  // Use strncpy with explicit null-termination for safety
+  strncpy(config->wifi_ssid, WIFI_SSID_DEFAULT, sizeof(config->wifi_ssid) - 1);
+  config->wifi_ssid[sizeof(config->wifi_ssid) - 1] = '\0';
+  strncpy(config->wifi_password, WIFI_PASSWORD_DEFAULT, sizeof(config->wifi_password) - 1);
+  config->wifi_password[sizeof(config->wifi_password) - 1] = '\0';
 }
 
 esp_err_t config_init(void) {
+  // Create config mutex for thread-safe access
+  config_mutex = xSemaphoreCreateMutex();
+  if (config_mutex == NULL) {
+    ESP_LOGE(TAG, "Failed to create config mutex");
+    return ESP_ERR_NO_MEM;
+  }
+
   esp_err_t ret = nvs_flash_init();
   if (ret == ESP_ERR_NVS_NO_FREE_PAGES ||
       ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -158,4 +182,13 @@ esp_err_t config_reset(void) {
   ESP_LOGI(TAG,
            "Configuration reset complete - defaults will be used on next boot");
   return ESP_OK;
+}
+
+// Thread-safe versions - caller must hold lock
+esp_err_t config_load_locked(config_t *config) {
+  return config_load(config);
+}
+
+esp_err_t config_save_locked(const config_t *config) {
+  return config_save(config);
 }

@@ -14,6 +14,7 @@
 extern config_t g_config;
 
 static const char *TAG = "GPIO_CONTROL";
+static TaskHandle_t factory_reset_task_handle = NULL;
 
 static void factory_reset_task(void *pvParameters) {
     int hold_time = 0;
@@ -68,7 +69,11 @@ esp_err_t gpio_control_init(void) {
   gpio_set_level(g_config.gpio_tx_pin, 0);
 
   // Start Factory Reset monitoring task
-  xTaskCreate(factory_reset_task, "factory_reset_task", 2048, NULL, 10, NULL);
+  BaseType_t task_ret = xTaskCreate(factory_reset_task, "factory_reset_task", 2048, NULL, 10, &factory_reset_task_handle);
+  if (task_ret != pdPASS) {
+    ESP_LOGE(TAG, "Failed to create factory reset task");
+    return ESP_FAIL;
+  }
 
   ESP_LOGI(TAG, "GPIO control initialized - TX pin: %ld, Reset pin: %d", g_config.gpio_tx_pin, BOOT_BUTTON_GPIO);
   return ESP_OK;

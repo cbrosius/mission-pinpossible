@@ -135,7 +135,7 @@ static esp_err_t captive_post_wifi_config_handler(httpd_req_t *req)
 {
     ESP_LOGI(TAG, "HTTP REQUEST: WiFi config POST for URI: %s", req->uri);
     // No authentication required for captive portal
-    char buf[512];
+    char buf[1024];
     int ret;
     int remaining = req->content_len;
 
@@ -176,7 +176,9 @@ static esp_err_t captive_post_wifi_config_handler(httpd_req_t *req)
     config_t config;
     config_load(&config);
     strncpy(config.wifi_ssid, ssid->valuestring, sizeof(config.wifi_ssid) - 1);
+    config.wifi_ssid[sizeof(config.wifi_ssid) - 1] = '\0';
     strncpy(config.wifi_password, pwd, sizeof(config.wifi_password) - 1);
+    config.wifi_password[sizeof(config.wifi_password) - 1] = '\0';
     config_save(&config);
 
     cJSON_Delete(root);
@@ -202,14 +204,30 @@ static esp_err_t captive_post_wifi_scan_handler(httpd_req_t *req)
     };
 
     ESP_LOGI(TAG, "Starting WiFi scan...");
-    ESP_ERROR_CHECK(esp_wifi_scan_start(&scan_config, true));
+    esp_err_t ret = esp_wifi_scan_start(&scan_config, true);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "WiFi scan failed: %s", esp_err_to_name(ret));
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "WiFi scan failed");
+        return ESP_FAIL;
+    }
 
     uint16_t number = 20; // Max networks to return
     wifi_ap_record_t ap_records[20];
     uint16_t ap_count = 0;
 
-    ESP_ERROR_CHECK(esp_wifi_scan_get_ap_records(&number, ap_records));
-    ESP_ERROR_CHECK(esp_wifi_scan_get_ap_num(&ap_count));
+    ret = esp_wifi_scan_get_ap_records(&number, ap_records);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to get scan results: %s", esp_err_to_name(ret));
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to get scan results");
+        return ESP_FAIL;
+    }
+    
+    ret = esp_wifi_scan_get_ap_num(&ap_count);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to get AP count: %s", esp_err_to_name(ret));
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to get AP count");
+        return ESP_FAIL;
+    }
 
     ESP_LOGI(TAG, "Found %d networks", ap_count);
 
@@ -279,7 +297,7 @@ static esp_err_t captive_post_wifi_connect_handler(httpd_req_t *req)
 {
     ESP_LOGI(TAG, "HTTP REQUEST: WiFi connect POST for URI: %s", req->uri);
     // No authentication required for captive portal
-    char buf[512];
+    char buf[1024];
     int ret;
     int remaining = req->content_len;
 
@@ -320,7 +338,9 @@ static esp_err_t captive_post_wifi_connect_handler(httpd_req_t *req)
     config_t config;
     config_load(&config);
     strncpy(config.wifi_ssid, ssid->valuestring, sizeof(config.wifi_ssid) - 1);
+    config.wifi_ssid[sizeof(config.wifi_ssid) - 1] = '\0';
     strncpy(config.wifi_password, pwd, sizeof(config.wifi_password) - 1);
+    config.wifi_password[sizeof(config.wifi_password) - 1] = '\0';
     config_save(&config);
 
     cJSON_Delete(root);
@@ -455,15 +475,10 @@ bool captive_portal_start(void)
     };
     httpd_register_uri_handler(captive_server, &success_txt_uri);
 
-    // Register a catch-all handler for any other URLs to redirect to setup
-    httpd_uri_t catch_all_uri = {
-        .uri = "/*",
-        .method = HTTP_GET,
-        .handler = captive_redirect_handler,
-        .user_ctx = NULL
-    };
-    reg_err = httpd_register_uri_handler(captive_server, &catch_all_uri);
-    if (reg_err != ESP_OK) ESP_LOGE(TAG, "Failed to register catch-all handler: %s", esp_err_to_name(reg_err));
+    // Note: esp_http_server does not support wildcard URIs. The DNS server 
+    // already redirects all traffic to this IP, so unknown URIs will fail 
+    // naturally. The registered handlers above cover all known captive portal
+    // detection endpoints.
 
     ESP_LOGI(TAG, "All HTTP URI handlers registered successfully");
 

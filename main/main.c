@@ -115,11 +115,13 @@ static void wifi_init_and_start(void) {
       },
   };
 
-  // Copy SSID and password
+  // Copy SSID and password with explicit null-termination
   strncpy((char *)wifi_config.sta.ssid, g_config.wifi_ssid,
           sizeof(wifi_config.sta.ssid) - 1);
+  wifi_config.sta.ssid[sizeof(wifi_config.sta.ssid) - 1] = '\0';
   strncpy((char *)wifi_config.sta.password, g_config.wifi_password,
           sizeof(wifi_config.sta.password) - 1);
+  wifi_config.sta.password[sizeof(wifi_config.sta.password) - 1] = '\0';
 
   ESP_LOGI(TAG, "WiFi Configuration:");
   ESP_LOGI(TAG, "  STA SSID: %s", wifi_config.sta.ssid);

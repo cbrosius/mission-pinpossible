@@ -73,8 +73,21 @@ static esp_err_t status_handler(httpd_req_t *req) {
 
 // POST /api/start - Start brute force
 static esp_err_t start_handler(httpd_req_t *req) {
-  char content[100];
-  int ret = httpd_req_recv(req, content, sizeof(content) - 1);
+  char content[1024];
+  int remaining = req->content_len;
+  
+  if (remaining > sizeof(content) - 1) {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Content too long");
+    return ESP_FAIL;
+  }
+  
+  int ret = httpd_req_recv(req, content, remaining);
+  if (ret <= 0) {
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT) {
+      httpd_resp_send_408(req);
+    }
+    return ESP_FAIL;
+  }
 
   uint16_t start_pin = 0;
 
@@ -88,6 +101,8 @@ static esp_err_t start_handler(httpd_req_t *req) {
         start_pin = (uint16_t)pin_item->valueint;
       }
       // Check for end PIN, default to config if not present
+      // Note: end_pin change is transient for this session only
+      // Use /api/config to persist changes permanently
       cJSON *end_item = cJSON_GetObjectItem(root, "end_pin");
       if (end_item != NULL && cJSON_IsNumber(end_item)) {
         g_config.end_pin = (uint16_t)end_item->valueint;
@@ -144,11 +159,19 @@ static esp_err_t config_get_handler(httpd_req_t *req) {
 
 // POST /api/config - Update configuration
 static esp_err_t config_post_handler(httpd_req_t *req) {
-  char content[256];
-  int ret = httpd_req_recv(req, content, sizeof(content) - 1);
-
+  char content[1024];
+  int remaining = req->content_len;
+  
+  if (remaining > sizeof(content) - 1) {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Content too long");
+    return ESP_FAIL;
+  }
+  
+  int ret = httpd_req_recv(req, content, remaining);
   if (ret <= 0) {
-    httpd_resp_send_500(req);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT) {
+      httpd_resp_send_408(req);
+    }
     return ESP_FAIL;
   }
 
@@ -222,12 +245,14 @@ static esp_err_t config_post_handler(httpd_req_t *req) {
   if (item && cJSON_IsString(item)) {
     strncpy(g_config.wifi_ssid, item->valuestring,
             sizeof(g_config.wifi_ssid) - 1);
+    g_config.wifi_ssid[sizeof(g_config.wifi_ssid) - 1] = '\0';
   }
 
   item = cJSON_GetObjectItem(root, "wifi_password");
   if (item && cJSON_IsString(item)) {
     strncpy(g_config.wifi_password, item->valuestring,
             sizeof(g_config.wifi_password) - 1);
+    g_config.wifi_password[sizeof(g_config.wifi_password) - 1] = '\0';
   }
 
   cJSON_Delete(root);
